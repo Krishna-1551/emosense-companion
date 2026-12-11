@@ -10,10 +10,10 @@ type Helpline = {
 };
 
 const HELPLINES: Helpline[] = [
+  { name: "Tele-MANAS (24×7)", detail: "Govt. of India mental health support", phone: "14416" },
+  { name: "Tele-MANAS Toll-Free", detail: "24×7 • Alternate national line", phone: "1800-89-14416" },
   { name: "iCall (India)", detail: "Mon–Sat, 8am–10pm • Free & confidential", phone: "+919152987821" },
-  { name: "Vandrevala Foundation", detail: "24×7 • Mental health support", phone: "+919999666555" },
-  { name: "KIRAN Helpline", detail: "24×7 • Govt. of India, multilingual", phone: "1800-599-0019" },
-  { name: "AASRA", detail: "24×7 • Crisis & suicide prevention", phone: "+919820466726" },
+  { name: "Emergency", detail: "24×7 • Police, Ambulance, Crisis", phone: "112" },
 ];
 
 type Props = {

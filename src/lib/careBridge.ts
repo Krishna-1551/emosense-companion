@@ -31,7 +31,10 @@ export const telHref = (n: string) => `tel:${n.replace(/[^\d+]/g, "")}`;
  * ------------------------------------------------------------------ */
 
 const IMMEDIATE_INTENT =
-  /\b(kill myself|end my life|end it all|i want to die|suicide tonight|jump off|overdose right now|hang myself|cut myself now|not safe right now|emosense_test_immediate_danger)\b|आत्महत्या|जान दे दूं|मरना चाहता|मरना चाहती/i;
+  /\b(kill myself|end my life|end it all|i want to die|suicide tonight|jump off|overdose right now|hang myself|cut myself now|not safe right now|emosense_test_immediate_danger|marna chahta|marna chahti|mar jana chahta|mar jana chahti|jeena nahi chahta|jeena nahi chahti|apni jaan|zindagi khatam)\b|आत्महत्या|जान दे दूं|मरना चाहता|मरना चाहती|अपनी जान लेना/i;
+
+const NEGATED_INTENT =
+  /\b(?:not|never) (?:suicidal|going to (?:hurt|kill) myself)\b|\bi (?:don'?t|do not) (?:want|plan|intend) to (?:hurt|harm|kill) myself\b|\b(?:suicidal|self[- ]?harm) (?:thoughts? )?(?:but )?(?:no|without) (?:plan|intent)\b|\bmain marna nahi chahta|\bmain marna nahi chahti|\bmain khud ko nuksan nahi/i;
 
 const HOPELESS =
   /\b(hopeless|no point|pointless|worthless|can'?t go on|give up|nothing matters|no way out|tired of living|burden to everyone)\b|बेकार|कोई फायदा नहीं|थक गया|थक गई|उम्मीद नहीं/i;
@@ -71,19 +74,24 @@ export function assessSupportLevel(messages: CareInputMsg[]): LevelAssessment {
   const riskBand: LevelAssessment["riskBand"] =
     risk === "high" ? "high" : risk === "moderate" ? "moderate" : "low";
 
-  // Level 3 — only on explicit, direct statements of immediate danger.
-  if (IMMEDIATE_INTENT.test(text)) {
+  // Level 3 — only on explicit, un-negated statements of immediate danger.
+  if (IMMEDIATE_INTENT.test(text) && !NEGATED_INTENT.test(text)) {
     return { level: 3, riskBand: "high", reasons: ["explicit_immediate_statement"] };
   }
 
   // Level 2 — concerning pattern without clear evidence of immediate danger.
-  if (risk === "high") reasons.push("risk_high");
-  if (HARM_LANGUAGE.test(recentText)) reasons.push("potentially_harmful_language");
-  if (HOPELESS.test(recentText)) reasons.push("hopelessness_language");
+  // Require a genuine safety-relevant signal (high risk, harm language, or hopelessness)
+  // so ordinary multi-turn venting about work/exams never triggers a safety caution.
+  const hasHighRisk = risk === "high";
+  const hasHarm = HARM_LANGUAGE.test(recentText);
+  const hasHopeless = HOPELESS.test(recentText);
+  if (hasHighRisk) reasons.push("risk_high");
+  if (hasHarm) reasons.push("potentially_harmful_language");
+  if (hasHopeless) reasons.push("hopelessness_language");
   if (negCount >= 3) reasons.push("repeated_distress");
   if (risk === "moderate" && negCount >= 2) reasons.push("sustained_moderate_risk");
 
-  if (reasons.length >= 1 && (risk === "high" || reasons.length >= 2)) {
+  if ((hasHighRisk || hasHarm || hasHopeless) && (hasHighRisk || reasons.length >= 2)) {
     return { level: 2, riskBand, reasons };
   }
 

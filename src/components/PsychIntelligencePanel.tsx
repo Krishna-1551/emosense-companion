@@ -136,8 +136,8 @@ export const PsychIntelligencePanel = () => {
   return (
     <Card className="p-4 space-y-4 border-primary/25">
       <div className="flex items-start gap-3">
-        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center shrink-0">
-          <Brain className="w-4 h-4 text-primary-foreground" />
+        <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center shrink-0">
+          <Brain className="w-4 h-4 text-primary" />
         </div>
         <div className="flex-1">
           <h2 className="text-sm font-semibold">Psychological Intelligence Engine</h2>

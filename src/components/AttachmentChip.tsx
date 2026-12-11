@@ -29,13 +29,21 @@ export const AttachmentChip = ({
   onRemove?: () => void;
 }) => {
   const a = attachment as AttachmentAnalysis;
+  const preview = a.kind === "audio" && a.extractedText ? a.extractedText.trim() : null;
   return (
-    <div className={cn(
+    <div
+      title={preview ? `Heard: "${preview}"` : undefined}
+      className={cn(
       "inline-flex items-center gap-2 rounded-xl border border-border/60 bg-secondary/60 px-2.5 py-1.5 text-[11px] max-w-full",
       pending && "opacity-70"
     )}>
       <KindIcon kind={a.kind} />
       <span className="truncate max-w-[140px]">{a.filename || a.kind}</span>
+      {!pending && preview && (
+        <span className="hidden sm:inline truncate max-w-[180px] text-muted-foreground italic">
+          “{preview}”
+        </span>
+      )}
       {pending ? (
         <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />
       ) : (

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LifeBuoy, Info, Phone } from "lucide-react";
+import { LifeBuoy, Info, Phone, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CARE_T, CareLang, VERIFIED_HELPLINES, telHref } from "@/lib/careBridge";
 
@@ -9,12 +9,14 @@ type Answer = "safe" | "unsure" | "help" | "false_alarm" | "talk";
 export const SafetyCheckCard = ({
   lang,
   onAnswer,
+  onDismiss,
   onOpenPlan,
   onAddTrusted,
   hasTrusted,
 }: {
   lang: CareLang;
   onAnswer: (a: Answer) => void;
+  onDismiss?: () => void;
   onOpenPlan: () => void;
   onAddTrusted: () => void;
   hasTrusted: boolean;
@@ -24,21 +26,32 @@ export const SafetyCheckCard = ({
   const [showWhy, setShowWhy] = useState(false);
 
   const pick = (a: Answer) => {
-    if (answered) return; // prevent duplicate clicks
+    if (answered) return;
     setAnswered(a);
     onAnswer(a);
   };
 
   return (
-    <div className="rounded-2xl border border-accent/40 bg-gradient-to-br from-accent/10 via-card/60 to-primary/10 backdrop-blur soft-shadow animate-float-up">
-      <div className="p-4 space-y-3">
+    <div className="relative rounded-2xl border border-border/70 bg-card/95 backdrop-blur soft-shadow animate-float-up">
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="absolute top-3 right-3 p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition"
+          aria-label="Dismiss check-in"
+          title="Dismiss"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      )}
+      <div className="p-5 pr-10 space-y-3">
         <div className="flex items-start gap-3">
-          <div className="shrink-0 w-9 h-9 rounded-full bg-accent/20 flex items-center justify-center">
-            <LifeBuoy className="w-4 h-4 text-accent" />
+          <div className="shrink-0 w-9 h-9 rounded-full bg-primary/15 border border-primary/25 flex items-center justify-center">
+            <LifeBuoy className="w-4 h-4 text-primary" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-semibold">{t.safetyTitle}</p>
-            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{t.safetyBody}</p>
+            <p className="text-sm font-semibold text-foreground">{t.safetyTitle}</p>
+            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{t.safetyBody}</p>
           </div>
         </div>
 
@@ -51,7 +64,7 @@ export const SafetyCheckCard = ({
 
         {!answered ? (
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" className="h-8 text-xs bg-gradient-to-r from-primary to-accent text-primary-foreground" onClick={() => pick("safe")}>
+            <Button size="sm" className="h-8 text-xs bg-primary text-primary-foreground hover:bg-primary/90" onClick={() => pick("safe")}>
               {t.yesSafe}
             </Button>
             <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => pick("unsure")}>

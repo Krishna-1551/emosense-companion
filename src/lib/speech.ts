@@ -2,8 +2,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 const STORAGE_KEY = "emosense_voice_enabled";
+const VOICE_STORAGE_KEY = "emosense_voice_persona";
 
-type SpeakOptions = { slow?: boolean; signal?: AbortSignal };
+export type VoicePersona = "shimmer" | "nova" | "ballad";
+
+export const VOICE_PERSONAS: { id: VoicePersona; label: string }[] = [
+  { id: "shimmer", label: "Shimmer · Soft & Soothing" },
+  { id: "nova", label: "Nova · Warm & Clear" },
+  { id: "ballad", label: "Ballad · Gentle & Expressive" },
+];
+
+export type SpeakOptions = {
+  slow?: boolean;
+  emotion?: string | null;
+  language?: string | null;
+  voice?: VoicePersona;
+  signal?: AbortSignal;
+};
 
 // One shared <audio> element: created on first use, reused for every utterance.
 // Reusing a single element keeps mobile browsers happy with autoplay policies.
@@ -16,14 +31,32 @@ const getEl = () => {
   return el;
 };
 
-/** Splits a reply into short speakable segments so the first words start fast. */
-function segment(text: string, firstMax = 160, restMax = 420): string[] {
-  const sentences = text.match(/[^.!?\n]+[.!?]*\s*/g) ?? [text];
+// In-memory LRU cache (last 15 replies) so re-listening is instant with zero lag.
+const audioCache = new Map<string, Blob>();
+function cacheSet(key: string, blob: Blob) {
+  if (audioCache.has(key)) audioCache.delete(key);
+  audioCache.set(key, blob);
+  if (audioCache.size > 15) {
+    const oldest = audioCache.keys().next().value;
+    if (oldest !== undefined) audioCache.delete(oldest);
+  }
+}
+
+/**
+ * Splits only unusually long replies (>850 chars) cleanly on English and Hindi (।)
+ * sentence boundaries. Normal 2-5 sentence replies stay in a single smooth clip
+ * so there are zero mid-reply pauses or voice pitch jumps.
+ */
+function segment(text: string, maxChars = 850): string[] {
+  const clean = text.trim();
+  if (!clean) return [];
+  if (clean.length <= maxChars) return [clean];
+
+  const sentences = clean.match(/[^.!?।\n]+[.!?।]*\s*/g) ?? [clean];
   const out: string[] = [];
   let current = "";
-  const limit = () => (out.length === 0 ? firstMax : restMax);
   for (const s of sentences) {
-    if (current && (current + s).length > limit()) {
+    if (current && (current + s).length > maxChars) {
       out.push(current.trim());
       current = "";
     }
@@ -33,8 +66,15 @@ function segment(text: string, firstMax = 160, restMax = 420): string[] {
   return out.filter(Boolean);
 }
 
-/** Requests one audio segment as a blob. */
-async function fetchSegment(text: string, slow: boolean, signal?: AbortSignal): Promise<Blob> {
+/** Requests one audio segment as a blob, returning from cache if available. */
+async function fetchSegment(
+  text: string,
+  opts: { slow: boolean; emotion?: string | null; language?: string | null; voice: VoicePersona; signal?: AbortSignal },
+): Promise<Blob> {
+  const cacheKey = `${opts.voice}:${opts.slow ? "1" : "0"}:${opts.emotion ?? ""}:${opts.language ?? ""}:${text}`;
+  const cached = audioCache.get(cacheKey);
+  if (cached) return cached;
+
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
   if (!token) throw new Error("Please sign in to use voice replies.");
@@ -47,8 +87,14 @@ async function fetchSegment(text: string, slow: boolean, signal?: AbortSignal): 
       "Content-Type": "application/json",
       apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string,
     },
-    body: JSON.stringify({ text, slow }),
-    signal,
+    body: JSON.stringify({
+      text,
+      slow: opts.slow,
+      emotion: opts.emotion ?? undefined,
+      language: opts.language ?? undefined,
+      voice: opts.voice,
+    }),
+    signal: opts.signal,
   });
 
   if (!res.ok) {
@@ -62,6 +108,7 @@ async function fetchSegment(text: string, slow: boolean, signal?: AbortSignal): 
 
   const blob = await res.blob();
   if (!blob.size) throw new Error("Voice returned no audio.");
+  cacheSet(cacheKey, blob);
   return blob;
 }
 
@@ -71,6 +118,7 @@ function playBlob(blob: Blob, signal?: AbortSignal): Promise<void> {
   audio.pause();
   audio.src = objectUrl;
   audio.currentTime = 0;
+  audio.playbackRate = 1.0;
 
   return new Promise<void>((resolve, reject) => {
     const done = () => { detach(); URL.revokeObjectURL(objectUrl); resolve(); };
@@ -94,17 +142,17 @@ function playBlob(blob: Blob, signal?: AbortSignal): Promise<void> {
 }
 
 /**
- * Speaks a reply: the first short segment is fetched and played immediately while
- * the remaining segments are synthesized in the background, so speech starts fast.
+ * Speaks a reply smoothly: normal replies play as a single unbroken audio clip
+ * with natural human inflection in Hindi and English.
  */
 export async function speakText(text: string, opts: SpeakOptions = {}): Promise<void> {
   const slow = opts.slow ?? false;
+  const voice: VoicePersona = opts.voice ?? "shimmer";
   const parts = segment(text);
   if (!parts.length) return;
 
-  // Attach a no-op catch so an in-flight prefetch never becomes an unhandled rejection.
   const prefetch = (t: string) => {
-    const p = fetchSegment(t, slow, opts.signal);
+    const p = fetchSegment(t, { slow, emotion: opts.emotion, language: opts.language, voice, signal: opts.signal });
     p.catch(() => {});
     return p;
   };
@@ -113,7 +161,6 @@ export async function speakText(text: string, opts: SpeakOptions = {}): Promise<
 
   for (let i = 0; i < parts.length; i++) {
     const current = next!;
-    // Start synthesizing the following segment while this one plays.
     next = i + 1 < parts.length ? prefetch(parts[i + 1]) : null;
     const blob = await current;
     if (opts.signal?.aborted) return;
@@ -126,6 +173,12 @@ export function useSpeech() {
   const [enabled, setEnabled] = useState(() => {
     try { return localStorage.getItem(STORAGE_KEY) === "1"; } catch { return false; }
   });
+  const [persona, setPersonaState] = useState<VoicePersona>(() => {
+    try {
+      const saved = localStorage.getItem(VOICE_STORAGE_KEY) as VoicePersona | null;
+      return saved && VOICE_PERSONAS.some(v => v.id === saved) ? saved : "shimmer";
+    } catch { return "shimmer"; }
+  });
   const [speaking, setSpeaking] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -136,7 +189,13 @@ export function useSpeech() {
     setSpeaking(false);
   }, []);
 
-  const speak = useCallback(async (text: string, options?: { slow?: boolean }) => {
+  const setPersona = useCallback((next: VoicePersona) => {
+    setPersonaState(next);
+    try { localStorage.setItem(VOICE_STORAGE_KEY, next); } catch { /* noop */ }
+    stop();
+  }, [stop]);
+
+  const speak = useCallback(async (text: string, options?: { slow?: boolean; emotion?: string | null; language?: string | null }) => {
     if (!text?.trim()) return;
     abortRef.current?.abort();
     try { el?.pause(); } catch { /* noop */ }
@@ -144,14 +203,20 @@ export function useSpeech() {
     abortRef.current = controller;
     setSpeaking(true);
     try {
-      await speakText(text, { slow: options?.slow, signal: controller.signal });
+      await speakText(text, {
+        slow: options?.slow,
+        emotion: options?.emotion,
+        language: options?.language,
+        voice: persona,
+        signal: controller.signal,
+      });
     } catch (e) {
       if (!controller.signal.aborted) throw e;
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       setSpeaking(false);
     }
-  }, []);
+  }, [persona]);
 
   const toggle = useCallback(() => {
     setEnabled(prev => {
@@ -164,5 +229,5 @@ export function useSpeech() {
 
   useEffect(() => () => { abortRef.current?.abort(); }, []);
 
-  return { enabled, toggle, speaking, speak, stop };
+  return { enabled, toggle, speaking, speak, stop, persona, setPersona };
 }

@@ -62,7 +62,7 @@ const ChatPreview = () => {
           className="flex justify-end animate-float-up"
           style={{ animationDelay: `${i * 150}ms` }}
         >
-          <div className="bubble-user text-white text-sm rounded-2xl rounded-tr-sm px-4 py-2 shadow-md max-w-[85%]">
+          <div className="bubble-user text-foreground text-sm rounded-2xl rounded-tr-sm px-4 py-2 shadow-md max-w-[85%] border border-primary/20">
             <div className="text-[10px] uppercase tracking-wider opacity-70 mb-0.5">{l.lang}</div>
             {l.text}
           </div>
@@ -277,7 +277,7 @@ const Onboarding = () => {
           <div className="mt-10 w-full space-y-3">
             <Button
               onClick={() => complete("signup")}
-              className="w-full h-12 text-base bg-gradient-to-r from-primary to-accent text-primary-foreground hover:opacity-90"
+              className="w-full h-12 text-base bg-primary text-primary-foreground hover:bg-primary/90"
             >
               Get Started
             </Button>
@@ -357,7 +357,7 @@ const Onboarding = () => {
 
           <Button
             onClick={next}
-            className="mt-8 w-full h-12 text-base bg-gradient-to-r from-primary to-accent text-primary-foreground hover:opacity-90"
+            className="mt-8 w-full h-12 text-base bg-primary text-primary-foreground hover:bg-primary/90"
           >
             {s.cta}
             <ArrowRight className="w-4 h-4" />
@@ -373,7 +373,7 @@ const Onboarding = () => {
             aria-label={`Go to slide ${i + 1}`}
             onClick={() => setIndex(i)}
             className={`h-1.5 rounded-full transition-all ${
-              i === index ? "w-8 bg-gradient-to-r from-primary to-accent" : "w-2 bg-muted"
+              i === index ? "w-8 bg-primary" : "w-2 bg-muted"
             }`}
           />
         ))}

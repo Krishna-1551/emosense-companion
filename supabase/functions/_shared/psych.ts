@@ -48,15 +48,38 @@ export const PSYCH_CORE_CONTRACT = `PSYCHOLOGICAL INTELLIGENCE CONTRACT (non-neg
 - TONE: warm but professional and respectful. Never use intimate pet names — no "hon", "honey", "sweetie", "dear", "babe", "love". Address the person plainly ("you").
 - Do not flood the reply with emotional language. One genuine acknowledgment is enough; the rest of the reply should do real reasoning work.`;
 
-/** Sanitise free text into something safe for websearch_to_tsquery. */
+const BILINGUAL_PSYCH_HINTS: [RegExp, string[]][] = [
+  [/neend|नींद|so nahi|सो नहीं/i, ["sleep", "insomnia"]],
+  [/padhai|पढ़ाई|परीक्षा|exam|marks|result/i, ["exam", "academic", "study", "stress"]],
+  [/akela|akeli|अकेला|अकेले|अकेली/i, ["loneliness", "isolation"]],
+  [/ghabrahat|घबराहट|bechaini|बेचैनी|चिंता|tanaav|तनाव/i, ["anxiety", "panic", "stress"]],
+  [/naukri|नौकरी|काम|kaam|office|boss/i, ["work", "burnout", "pressure"]],
+  [/ghar|घर|parivar|परिवार|mummy|papa|shaadi|शादी/i, ["family", "relationship"]],
+  [/paisa|पैसा|उधार|karz|loan/i, ["financial", "strain"]],
+  [/thak|थक|थकान|energy nahi/i, ["fatigue", "exhaustion", "burnout"]],
+  [/udas|उदास|दुखी|dukhi|rona|रो|mann nahi/i, ["sadness", "low mood"]],
+  [/gussa|गुस्सा|चिढ़|chidh/i, ["anger", "frustration"]],
+];
+
+export function extractBilingualPsychHints(text: string): string[] {
+  const hints = new Set<string>();
+  const t = String(text || "");
+  for (const [pattern, words] of BILINGUAL_PSYCH_HINTS) {
+    if (pattern.test(t)) for (const w of words) hints.add(w);
+  }
+  return Array.from(hints);
+}
+
+/** Sanitise free text into an OR-based query safe for websearch_to_tsquery. */
 function toSearchQuery(text: string, extra: string[] = []): string {
   const cleaned = String(text || "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
-    .filter((w) => w.length >= 3)
-    .slice(0, 40);
-  return [...cleaned, ...extra.filter(Boolean)].join(" ").trim();
+    .filter((w) => w.length >= 3 && /^[a-z0-9]+$/.test(w))
+    .slice(0, 12);
+  const terms = Array.from(new Set([...extra.filter(Boolean), ...cleaned])).slice(0, 14);
+  return terms.join(" OR ").trim();
 }
 
 /** 1. CASE KNOWLEDGE BASE — retrieve the most relevant enabled cases. */
@@ -66,7 +89,8 @@ export async function retrievePsychCases(
   hints: string[] = [],
   limit = 4,
 ): Promise<PsychCase[]> {
-  const q = toSearchQuery(message, hints);
+  const bilingualHints = extractBilingualPsychHints(message);
+  const q = toSearchQuery(message, [...hints, ...bilingualHints]);
   if (!q) return [];
   try {
     const { data, error } = await client.rpc("match_psych_cases", { _query: q, _limit: limit });

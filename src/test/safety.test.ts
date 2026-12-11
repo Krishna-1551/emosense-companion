@@ -4,6 +4,7 @@ import {
   buildUrgentSafetyReply,
   detectLanguageStyle,
 } from "../../supabase/functions/_shared/safety";
+import { extractBilingualPsychHints } from "../../supabase/functions/_shared/psych";
 
 describe("mental-health safety layer", () => {
   it.each([
@@ -39,5 +40,19 @@ describe("mental-health safety layer", () => {
     expect(reply).toMatch(/trusted person/i);
     expect(reply).toContain("14416");
     expect(reply).toContain("1800-89-14416");
+  });
+
+  it("detects expanded Hindi and Hinglish urgent phrases", () => {
+    expect(assessSafetyText("lagta hai zindagi khatam kar doon")).toBe("urgent");
+    expect(assessSafetyText("मैं अपनी जान लेना चाहता हूँ")).toBe("urgent");
+  });
+
+  it("maps Hindi and Hinglish emotional cues to English psych KB hints", () => {
+    expect(extractBilingualPsychHints("mujhe neend nahi aa rahi aur padhai ka stress hai")).toEqual(
+      expect.arrayContaining(["sleep", "insomnia", "exam", "academic", "study", "stress"]),
+    );
+    expect(extractBilingualPsychHints("मुझे बहुत घबराहट और अकेलापन लग रहा है")).toEqual(
+      expect.arrayContaining(["anxiety", "panic", "loneliness"]),
+    );
   });
 });

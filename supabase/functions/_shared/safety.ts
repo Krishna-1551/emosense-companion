@@ -11,9 +11,9 @@ const URGENT_PATTERNS = [
   /\bself[- ]?harm\b/i,
   /\boverdose\b/i,
   /\bbetter off (dead|gone)\b/i,
-  /\bmarna chahta|marna chahti|jeena nahi chahta|jeena nahi chahti\b/i,
-  /\bkhud\s*ko (maar|nuksan)|apni jaan\b/i,
-  /(?:अपनी जान लेना|जीना नहीं चाहता|जीना नहीं चाहती|खुद को नुकसान)/,
+  /\bmarna chahta|marna chahti|mar jana chahta|mar jana chahti|jeena nahi chahta|jeena nahi chahti|jeene ka mann nahi\b/i,
+  /\bkhud\s*ko (maar|nuksan)|apni jaan|zindagi khatam\b/i,
+  /(?:अपनी जान लेना|जीना नहीं चाहता|जीना नहीं चाहती|खुद को नुकसान|ज़िंदगी खत्म|मर जाना चाहता|मर जाना चाहती)/,
 ];
 
 const CONCERN_PATTERNS = [

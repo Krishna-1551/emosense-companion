@@ -70,6 +70,7 @@ export function EvolutionEngine() {
   const [recs, setRecs] = useState<Rec[]>([]);
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [loadingHealth, setLoadingHealth] = useState(false);
+  const [loadingObserve, setLoadingObserve] = useState(false);
   const [loadingDetect, setLoadingDetect] = useState(false);
   const [statusFilter, setStatusFilter] = useState<Rec["status"] | "all">("pending");
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
@@ -103,6 +104,18 @@ export function EvolutionEngine() {
   };
 
   useEffect(() => { loadHealth(); loadRecs(); loadDecisions(); }, []);
+
+  const runObserver = async () => {
+    setLoadingObserve(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("evolution-observe", { body: {} });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast.success("Captured hourly observation snapshot");
+      await loadHealth();
+    } catch (e: any) { toast.error(e.message ?? "Observer failed"); }
+    finally { setLoadingObserve(false); }
+  };
 
   const runDetector = async () => {
     setLoadingDetect(true);
@@ -152,23 +165,17 @@ export function EvolutionEngine() {
   const kpi = health?.kpis;
 
   return (
-    <Card className="relative overflow-hidden border border-cyan-500/30 bg-gradient-to-br from-background via-background to-cyan-950/20 backdrop-blur-xl">
-      {/* neon backdrop */}
-      <div className="pointer-events-none absolute inset-0 opacity-40">
-        <div className="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl" />
-        <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-primary/10 blur-3xl" />
-      </div>
-
-      <div className="relative p-5 border-b border-cyan-500/20 flex items-start justify-between gap-3">
+    <Card className="relative overflow-hidden border border-primary/25 bg-card/90 backdrop-blur-xl">
+      <div className="relative p-5 border-b border-border/60 flex items-start justify-between gap-3 flex-wrap">
         <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-400 to-primary flex items-center justify-center shadow-[0_0_20px_hsl(var(--primary)/0.4)]">
-            <Brain className="w-5 h-5 text-primary-foreground" />
+          <div className="w-11 h-11 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center shrink-0">
+            <Brain className="w-5 h-5 text-primary" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg font-semibold tracking-tight">EmoSense Evolution Engine</h2>
-              <Badge variant="outline" className="text-[10px] gap-1 border-cyan-500/40 text-cyan-300">
-                <Sparkles className="w-3 h-3" /> JARVIS mode
+              <Badge variant="outline" className="text-[10px] gap-1 border-primary/40 text-primary">
+                <Sparkles className="w-3 h-3" /> Adaptive Loop
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -177,7 +184,11 @@ export function EvolutionEngine() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={runDetector} disabled={loadingDetect} className="border-cyan-500/40 hover:bg-cyan-500/10">
+          <Button size="sm" variant="outline" onClick={runObserver} disabled={loadingObserve}>
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loadingObserve ? "animate-spin" : ""}`} />
+            {loadingObserve ? "Capturing…" : "Capture snapshot"}
+          </Button>
+          <Button size="sm" variant="default" onClick={runDetector} disabled={loadingDetect}>
             <Radar className={`w-3.5 h-3.5 mr-1.5 ${loadingDetect ? "animate-spin" : ""}`} />
             {loadingDetect ? "Scanning…" : "Run detector"}
           </Button>
@@ -200,7 +211,7 @@ export function EvolutionEngine() {
               key={t.id}
               onClick={() => setTab(t.id as any)}
               className={`px-3 py-1.5 text-xs rounded-md flex items-center gap-1.5 transition ${
-                tab === t.id ? "bg-gradient-to-r from-cyan-500/20 to-primary/20 text-foreground border border-cyan-500/30" : "text-muted-foreground hover:text-foreground"
+                tab === t.id ? "bg-primary/15 text-foreground border border-primary/30" : "text-muted-foreground hover:text-foreground"
               }`}
             >
               <t.icon className="w-3.5 h-3.5" />
@@ -226,9 +237,9 @@ export function EvolutionEngine() {
               <NeonStat label="Avg questions" value={`${(kpi?.avg_questions ?? 0).toFixed(2)}`} icon={<Sparkles className="w-4 h-4" />} accent="amber" />
             </div>
 
-            <Card className="p-4 bg-background/60 border-cyan-500/20">
+            <Card className="p-4 bg-background/50 border-border/60">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-semibold flex items-center gap-2"><Activity className="w-4 h-4 text-cyan-400" /> Live activity (last 7d)</h3>
+                <h3 className="text-sm font-semibold flex items-center gap-2"><Activity className="w-4 h-4 text-primary" /> Live activity (last 7d)</h3>
                 <Button size="sm" variant="ghost" onClick={loadHealth} disabled={loadingHealth}>
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingHealth ? "animate-spin" : ""}`} />
                 </Button>
@@ -251,7 +262,7 @@ export function EvolutionEngine() {
                     <YAxis fontSize={10} stroke="hsl(var(--muted-foreground))" />
                     <Tooltip contentStyle={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))", fontSize: 12 }} />
                     <Area type="monotone" dataKey="users" stroke="hsl(var(--primary))" fill="url(#uGrad)" name="Active users" />
-                    <Area type="monotone" dataKey="messages" stroke="#22d3ee" fill="url(#mGrad)" name="Messages" />
+                    <Area type="monotone" dataKey="messages" stroke="hsl(var(--accent))" fill="url(#mGrad)" name="Messages" />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
