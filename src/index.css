@@ -2,76 +2,79 @@
 @tailwind components;
 @tailwind utilities;
 
-/* EmoSense AI — calming dark blue/purple emotional support theme.
-   All colors HSL. */
+/* EmoSense AI — Warm, empathetic twilight-slate & luminous jade-teal + soft apricot theme.
+   Warm off-white (#F3F4F6) on deep soothing midnight-slate (#0F111A). All colors HSL. */
 
 @layer base {
   :root {
-    --background: 232 35% 8%;
-    --foreground: 230 30% 94%;
+    /* Deep soothing midnight-slate #0F111A */
+    --background: 229 27% 8%;
+    /* Warm off-white #F3F4F6 */
+    --foreground: 220 14% 96%;
 
-    --card: 232 32% 11%;
-    --card-foreground: 230 30% 94%;
+    /* Velvet twilight slate #151928 */
+    --card: 227 31% 12%;
+    --card-foreground: 220 14% 96%;
 
-    --popover: 232 32% 11%;
-    --popover-foreground: 230 30% 94%;
+    --popover: 227 31% 12%;
+    --popover-foreground: 220 14% 96%;
 
-    --primary: 252 83% 70%;
-    --primary-foreground: 232 35% 8%;
-    --primary-glow: 262 90% 78%;
+    /* Warm, vibrant empathetic jade-teal */
+    --primary: 171 58% 52%;
+    --primary-foreground: 229 27% 8%;
+    --primary-glow: 171 64% 62%;
 
-    --secondary: 232 28% 16%;
-    --secondary-foreground: 230 30% 94%;
+    /* Rich slate surface */
+    --secondary: 226 28% 16%;
+    --secondary-foreground: 220 14% 96%;
 
-    --muted: 232 22% 18%;
-    --muted-foreground: 230 15% 65%;
+    --muted: 226 24% 17%;
+    /* Clear, soft slate-silver */
+    --muted-foreground: 221 20% 72%;
 
-    --accent: 200 90% 65%;
-    --accent-foreground: 232 35% 8%;
+    /* Warm comforting apricot / dusk amber */
+    --accent: 24 78% 72%;
+    --accent-foreground: 229 27% 8%;
 
-    --destructive: 0 75% 60%;
-    --destructive-foreground: 0 0% 100%;
+    /* Soft warm coral-rose */
+    --destructive: 4 68% 68%;
+    --destructive-foreground: 220 14% 96%;
 
-    --success: 152 60% 55%;
-    --warning: 38 90% 60%;
+    --success: 156 54% 56%;
+    --warning: 36 86% 65%;
 
-    --border: 232 25% 20%;
-    --input: 232 25% 18%;
-    --ring: 252 83% 70%;
+    --border: 225 24% 20%;
+    --input: 226 28% 14%;
+    --ring: 171 58% 52%;
 
     --radius: 1rem;
 
-    /* Bubbles */
-    --bubble-user: linear-gradient(135deg, hsl(252 83% 65%), hsl(262 90% 70%));
-    --bubble-ai: hsl(232 28% 14%);
+    /* Warm, comforting message surfaces */
+    --bubble-user: linear-gradient(135deg, hsl(212 38% 19%), hsl(192 38% 17%));
+    --bubble-ai: hsl(227 31% 12%);
 
-    /* Gradients */
-    --gradient-bg: radial-gradient(ellipse at top left, hsl(252 60% 18% / 0.6), transparent 60%),
-                   radial-gradient(ellipse at bottom right, hsl(200 70% 18% / 0.5), transparent 60%),
-                   linear-gradient(180deg, hsl(232 35% 8%), hsl(232 38% 6%));
-    --gradient-primary: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary-glow)));
-    --gradient-glow: radial-gradient(circle, hsl(var(--primary) / 0.35), transparent 70%);
+    /* Gentle, living twilight ambiance on #0F111A */
+    --gradient-bg: radial-gradient(ellipse 75% 55% at 15% 0%, hsl(171 58% 52% / 0.08), transparent 65%),
+                   radial-gradient(ellipse 65% 50% at 90% 95%, hsl(24 78% 72% / 0.06), transparent 60%),
+                   linear-gradient(180deg, #0F111A 0%, #0D1019 100%);
+    --gradient-primary: linear-gradient(135deg, hsl(171 58% 52%), hsl(171 64% 62%));
+    --gradient-glow: radial-gradient(circle, hsl(var(--primary) / 0.25), transparent 70%);
 
-    /* Shadows */
-    --shadow-glow: 0 0 40px hsl(var(--primary) / 0.35);
-    --shadow-soft: 0 8px 32px hsl(232 50% 4% / 0.5);
+    /* Soft empathetic shadows */
+    --shadow-glow: 0 6px 24px hsl(171 58% 52% / 0.22);
+    --shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.3);
 
     --transition-smooth: cubic-bezier(0.4, 0, 0.2, 1);
 
-    --avatar-light: 245 90% 88%;
-    --avatar-mid: 258 75% 74%;
-    --avatar-deep: 222 70% 58%;
-    --avatar-cheek: 320 80% 80%;
-    --avatar-ink: 236 45% 18%;
-
-    --sidebar-background: 232 32% 11%;
-    --sidebar-foreground: 230 30% 94%;
-    --sidebar-primary: 252 83% 70%;
-    --sidebar-primary-foreground: 232 35% 8%;
-    --sidebar-accent: 232 28% 16%;
-    --sidebar-accent-foreground: 230 30% 94%;
-    --sidebar-border: 232 25% 20%;
-    --sidebar-ring: 252 83% 70%;
+    /* Sidebar #121522 */
+    --sidebar-background: 228 30% 10%;
+    --sidebar-foreground: 220 14% 96%;
+    --sidebar-primary: 171 58% 52%;
+    --sidebar-primary-foreground: 229 27% 8%;
+    --sidebar-accent: 226 28% 16%;
+    --sidebar-accent-foreground: 220 14% 96%;
+    --sidebar-border: 225 24% 18%;
+    --sidebar-ring: 171 58% 52%;
   }
 
   /* Force dark by default — no light mode */
@@ -81,25 +84,22 @@
 @layer base {
   * { @apply border-border; }
   html, body, #root { height: 100%; }
-  /* Prevent Android Chrome from leaving a persistent purple tap highlight
-     on interactive elements after touch. */
   html {
     -webkit-tap-highlight-color: transparent;
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
   }
   button, a, [role="button"], input, textarea, select, label {
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
   }
-  /* Only show focus rings for keyboard navigation, not after touch/click. */
   :focus:not(:focus-visible) { outline: none; box-shadow: none; }
   body {
-    @apply text-foreground;
+    @apply text-foreground font-sans antialiased;
     background: var(--gradient-bg);
     background-attachment: fixed;
-    font-feature-settings: "ss01", "cv11";
+    font-feature-settings: "cv11";
   }
 }
-
 
 @layer utilities {
   .glow { box-shadow: var(--shadow-glow); }
@@ -107,53 +107,30 @@
   .bubble-user { background: var(--bubble-user); }
   .bubble-ai { background: var(--bubble-ai); }
   .gradient-text {
-    background: var(--gradient-primary);
+    background: linear-gradient(135deg, #F3F4F6 25%, #5EDBC7 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
   .pulse-ring::before {
     content: "";
-    position: absolute; inset: -4px;
+    position: absolute; inset: -3px;
     border-radius: inherit;
-    background: var(--gradient-primary);
-    opacity: 0.5;
-    filter: blur(12px);
+    background: linear-gradient(135deg, hsl(var(--primary) / 0.35), hsl(var(--accent) / 0.25));
+    opacity: 0.45;
+    filter: blur(10px);
     z-index: -1;
-    animation: pulse-soft 3s ease-in-out infinite;
   }
 }
 
 @keyframes pulse-soft {
-  0%, 100% { opacity: 0.35; transform: scale(1); }
-  50% { opacity: 0.6; transform: scale(1.05); }
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50% { opacity: 0.65; transform: scale(1.03); }
 }
 
 @keyframes float-up {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
-.animate-float-up { animation: float-up 0.4s var(--transition-smooth) both; }
-
-/* Chetana companion portrait — lightweight CSS only */
-.chetana-frame { position: absolute; inset: 0; border-radius: 9999px; overflow: hidden; border: 2px solid hsl(var(--primary) / 0.5); box-shadow: 0 0 18px hsl(var(--primary) / 0.3); background: hsl(var(--card)); }
-.chetana-img { width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 70%; animation: chetana-breathe 5s ease-in-out infinite; user-select: none; }
-.chetana-avatar[data-state="speaking"] .chetana-frame { border-color: hsl(var(--primary)); box-shadow: 0 0 26px hsl(var(--primary) / 0.55); }
-.chetana-avatar[data-state="speaking"] .chetana-img { animation: chetana-nod 2.4s ease-in-out infinite; }
-.chetana-avatar[data-state="thinking"] .chetana-frame { border-color: hsl(var(--accent) / 0.7); }
-.chetana-avatar[data-state="error"] .chetana-img { filter: saturate(0.5) brightness(0.85); }
-.chetana-ring { position: absolute; inset: -4px; border-radius: 9999px; border: 2px solid hsl(var(--primary)); animation: chetana-ring 1.8s ease-out infinite; }
-.chetana-ring-2 { animation-delay: 0.9s; }
-.chetana-dot { width: 3px; height: 3px; border-radius: 9999px; background: hsl(var(--accent)); animation: chetana-dot 1.2s ease-in-out infinite; }
-.chetana-dot:nth-child(2) { animation-delay: 0.2s; } .chetana-dot:nth-child(3) { animation-delay: 0.4s; }
-.chetana-bar { width: 2px; height: 6px; border-radius: 9999px; background: hsl(var(--primary-foreground)); transform-origin: bottom; animation: chetana-bar 0.5s ease-in-out infinite alternate; }
-.chetana-bar:nth-child(2) { animation-delay: 0.15s; } .chetana-bar:nth-child(3) { animation-delay: 0.3s; }
-@keyframes chetana-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.025); } }
-@keyframes chetana-nod { 0%,100% { transform: scale(1.02) rotate(-1deg); } 50% { transform: scale(1.04) rotate(1deg); } }
-@keyframes chetana-ring { from { transform: scale(0.95); opacity: 0.7; } to { transform: scale(1.25); opacity: 0; } }
-@keyframes chetana-dot { 0%,100% { opacity: 0.3; } 50% { opacity: 1; } }
-@keyframes chetana-bar { from { transform: scaleY(0.3); } to { transform: scaleY(1); } }
-@media (prefers-reduced-motion: reduce) {
-  .chetana-avatar *, .chetana-img { animation: none !important; }
-}
+.animate-float-up { animation: float-up 0.35s var(--transition-smooth) both; }

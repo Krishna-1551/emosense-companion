@@ -43,22 +43,39 @@ export function MemoryPrivacyDialog({ userId, enabled, onEnabledChange }: Props)
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="w-full justify-start"><ShieldCheck className="mr-2 h-4 w-4" /> Memory & privacy</Button>
+        <button
+          type="button"
+          className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[15px] text-foreground/85 hover:text-foreground hover:bg-secondary/70 transition-colors text-left"
+        >
+          <ShieldCheck className="w-[18px] h-[18px] shrink-0 text-muted-foreground" />
+          <span className="truncate">Memory & Privacy</span>
+        </button>
       </DialogTrigger>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md bg-card border-border/70 p-6">
         <DialogHeader>
-          <DialogTitle>Memory & privacy</DialogTitle>
-          <DialogDescription>You control whether EmoSense remembers response preferences. It never turns this into a diagnosis.</DialogDescription>
+          <DialogTitle className="text-lg">Memory & Privacy</DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground">
+            You control whether EmoSense remembers response preferences. It never turns this into a diagnosis.
+          </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-4 rounded-xl border p-4">
-            <div><p className="text-sm font-medium">Adaptive response memory</p><p className="text-xs text-muted-foreground">Uses your feedback to reduce repetition and match response style.</p></div>
+        <div className="space-y-4 pt-2">
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-border/60 bg-secondary/30 p-4">
+            <div>
+              <p className="text-sm font-medium text-foreground">Adaptive response memory</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Uses your feedback to reduce repetition and match response style.</p>
+            </div>
             <Switch checked={enabled} onCheckedChange={onEnabledChange} aria-label="Adaptive response memory" />
           </div>
-          <p className="text-xs text-muted-foreground">Turning memory off stops future adaptive-memory reads and writes. Use delete to remove existing adaptive records. Export includes your chats, response memory and structured assessments.</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Button variant="outline" disabled={busy} onClick={exportData}><Download className="mr-2 h-4 w-4" /> Export my data</Button>
-            <Button variant="destructive" disabled={busy} onClick={deleteAdaptiveMemory}><Trash2 className="mr-2 h-4 w-4" /> Delete memory</Button>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Turning memory off stops future adaptive-memory reads and writes. Use delete to remove existing adaptive records. Export includes your chats, response memory and structured assessments.
+          </p>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <Button variant="outline" disabled={busy} onClick={exportData}>
+              <Download className="mr-2 h-4 w-4" /> Export my data
+            </Button>
+            <Button variant="destructive" disabled={busy} onClick={deleteAdaptiveMemory}>
+              <Trash2 className="mr-2 h-4 w-4" /> Delete memory
+            </Button>
           </div>
         </div>
       </DialogContent>

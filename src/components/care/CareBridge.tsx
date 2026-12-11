@@ -26,7 +26,7 @@ class CareBoundary extends Component<{ children: ReactNode; fallback: ReactNode 
 }
 
 const HelplineFallback = ({ lang }: { lang: "en" | "hi" }) => (
-  <div className="rounded-2xl border border-border/60 bg-card/60 backdrop-blur p-3 space-y-2">
+  <div className="rounded-2xl border border-border/60 bg-card/85 backdrop-blur p-3.5 space-y-2">
     <p className="text-xs font-medium">{lang === "hi" ? "सत्यापित सहायता संपर्क" : "Verified support lines"}</p>
     <div className="grid gap-2 sm:grid-cols-3">
       {VERIFIED_HELPLINES.map((h) => (
@@ -45,6 +45,8 @@ type Props = {
   userId: string;
   conversationId: string | null;
   messages: CareInputMsg[];
+  /** Live messages sent in this browser session (prevents old history from re-triggering cards on load). */
+  sessionSendCount?: number;
   /** Stop any active voice playback before a Care Bridge prompt appears. */
   onStopVoice?: () => void;
   /** Continue the conversation from a Care Bridge action. */
@@ -57,7 +59,33 @@ type FollowUpRow = {
   due_at: string;
 };
 
-const CareBridgeInner = ({ userId, conversationId, messages, onStopVoice, onContinueTalking }: Props) => {
+const COOLDOWN_MS = 12 * 3600_000; // 12h quiet cooldown once dismissed or resolved
+
+function readCareState(key: string): { seenLevel: number; mutedUntil: number } {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return { seenLevel: 0, mutedUntil: 0 };
+    const parsed = JSON.parse(raw);
+    return {
+      seenLevel: Number(parsed?.seenLevel) || 0,
+      mutedUntil: Number(parsed?.mutedUntil) || 0,
+    };
+  } catch {
+    return { seenLevel: 0, mutedUntil: 0 };
+  }
+}
+
+function writeCareState(key: string, patch: Partial<{ seenLevel: number; mutedUntil: number }>) {
+  try {
+    const cur = readCareState(key);
+    localStorage.setItem(key, JSON.stringify({
+      seenLevel: patch.seenLevel !== undefined ? Math.max(cur.seenLevel, patch.seenLevel) : cur.seenLevel,
+      mutedUntil: patch.mutedUntil !== undefined ? patch.mutedUntil : cur.mutedUntil,
+    }));
+  } catch { /* ignore */ }
+}
+
+const CareBridgeInner = ({ userId, conversationId, messages, sessionSendCount = 0, onStopVoice, onContinueTalking }: Props) => {
   const lang = useMemo(() => detectCareLang(messages), [messages]);
   const t = CARE_T[lang];
   const assessment = useMemo(() => assessSupportLevel(messages), [messages]);
@@ -66,50 +94,68 @@ const CareBridgeInner = ({ userId, conversationId, messages, onStopVoice, onCont
   const [planOpen, setPlanOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
 
-  /** Card currently displayed. Escalation is sticky until the user resolves it. */
   const [shown, setShown] = useState<SupportLevel>(0);
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
-
-  /* A card should never reappear turn after turn. Per conversation we remember
-   * the highest level already surfaced; the same (or a lower) level stays quiet
-   * unless the situation genuinely escalates. */
-  const seenKey = `emosense-care-seen:${conversationId ?? "new"}`;
-  const readSeen = (): number => {
-    try { return Number(sessionStorage.getItem(seenKey) || 0); } catch { return 0; }
-  };
-  const markSeen = (lvl: number) => {
-    try { if (lvl > readSeen()) sessionStorage.setItem(seenKey, String(lvl)); } catch { /* ignore */ }
-  };
   const [safetyAnswer, setSafetyAnswer] = useState<string | null>(null);
   const [dueFollowUp, setDueFollowUp] = useState<FollowUpRow | null>(null);
   const [followUpAnswered, setFollowUpAnswered] = useState(false);
 
+  const stateKey = `emosense_care_state:${conversationId ?? "new"}`;
   const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
-  const anchor = `${conversationId ?? "new"}:${messages.filter((m) => m.role === "user").length}`;
+  const userTurnCount = messages.filter((m) => m.role === "user").length;
+  const anchor = `${conversationId ?? "new"}:${userTurnCount}`;
   const anchorRef = useRef(anchor);
+  // Track initial message count on conversation mount so historical chats don't re-pop old caution banners on reload
+  const initialCountRef = useRef<{ conv: string | null; count: number }>({ conv: conversationId, count: userTurnCount });
+  if (initialCountRef.current.conv !== conversationId) {
+    initialCountRef.current = { conv: conversationId, count: userTurnCount };
+  }
 
-  // Decide which card to display for the current turn.
+  // Decide which card to display — calm, non-intrusive, never auto-popping Level 1 banners
   useEffect(() => {
     if (dismissedKey === anchor) return;
     const level = assessment.level;
-    if (level === 0) { setShown(0); return; }
 
-    // A new user turn resets the level-2 answer state.
+    // Never auto-pop caution cards on page reload / switching to historical chats
+    if (sessionSendCount <= 0) {
+      setShown(0);
+      return;
+    }
+
+    // Reset card if switching conversations or level drops to 0/1
+    if (level <= 1) {
+      setShown(0);
+      return;
+    }
+
     if (anchorRef.current !== anchor) {
       anchorRef.current = anchor;
       setSafetyAnswer(null);
     }
 
-    // Already offered this (or a stronger) card in this conversation → stay quiet.
-    if (level <= readSeen()) { setShown((prev) => (prev === 3 ? 3 : 0)); return; }
-    markSeen(level);
+    const { seenLevel, mutedUntil } = readCareState(stateKey);
+    const isMuted = Date.now() < mutedUntil;
 
-    // Never de-escalate an active urgent card automatically.
+    // Level 2 never re-triggers when muted, already shown for this conv, or when loading old history
+    if (level === 2) {
+      if (isMuted || level <= seenLevel) {
+        setShown(0);
+        return;
+      }
+    }
+
+    // Even Level 3 respects an explicit prior acknowledgment in this conversation unless newly triggered on an active turn
+    if (level === 3 && level <= seenLevel && isMuted) {
+      setShown(0);
+      return;
+    }
+
+    writeCareState(stateKey, { seenLevel: level });
     setShown((prev) => (prev === 3 ? 3 : level));
 
     if (level >= 2) onStopVoice?.();
 
-    const eventName = level === 3 ? "urgent_support_requested" : level === 2 ? "safety_check_displayed" : "support_plan_offered";
+    const eventName = level === 3 ? "urgent_support_requested" : "safety_check_displayed";
     logCareEvent({
       userId,
       conversationId,
@@ -120,7 +166,7 @@ const CareBridgeInner = ({ userId, conversationId, messages, onStopVoice, onCont
       dedupeKey: `${anchor}:${eventName}`,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anchor, assessment.level]);
+  }, [anchor, assessment.level, stateKey]);
 
   // Stored follow-up preference — shown when the user next opens EmoSense.
   useEffect(() => {
@@ -137,7 +183,7 @@ const CareBridgeInner = ({ userId, conversationId, messages, onStopVoice, onCont
           .limit(1);
         if (!cancelled && data && data.length) setDueFollowUp(data[0] as FollowUpRow);
       } catch {
-        /* silent — follow-ups are never allowed to block chat */
+        /* silent */
       }
     })();
     return () => { cancelled = true; };
@@ -145,8 +191,7 @@ const CareBridgeInner = ({ userId, conversationId, messages, onStopVoice, onCont
 
   const storeFollowUp = async (optionId: string) => {
     const opt = FOLLOW_UP_OPTIONS.find((o) => o.id === optionId);
-    if (!opt) return;
-    if (opt.minutes === 0) return;
+    if (!opt || opt.minutes === 0) return;
     try {
       await supabase.from("care_follow_ups").insert({
         user_id: userId,
@@ -183,6 +228,14 @@ const CareBridgeInner = ({ userId, conversationId, messages, onStopVoice, onCont
     }
   };
 
+  const dismissCard = (muteCooldown = true) => {
+    setDismissedKey(anchor);
+    setShown(0);
+    if (muteCooldown) {
+      writeCareState(stateKey, { mutedUntil: Date.now() + COOLDOWN_MS });
+    }
+  };
+
   const onSafetyAnswer = (a: "safe" | "unsure" | "help" | "false_alarm" | "talk") => {
     setSafetyAnswer(a);
     const map = {
@@ -200,11 +253,11 @@ const CareBridgeInner = ({ userId, conversationId, messages, onStopVoice, onCont
       confirmedSafe: a === "safe" ? true : a === "false_alarm" ? true : a === "help" ? false : null,
       dedupeKey: `${anchor}:answer:${a}`,
     });
-    if (a === "help") setShown(3);
-    if (a === "safe") setShown(1);
-    if (a === "false_alarm" || a === "talk") {
-      setDismissedKey(anchor);
-      setShown(0);
+    if (a === "help") {
+      setShown(3);
+    } else if (a === "safe" || a === "false_alarm" || a === "talk") {
+      // Quietly acknowledge and close without leaving a nagging panel on screen
+      setTimeout(() => dismissCard(true), 1200);
     }
   };
 
@@ -215,14 +268,13 @@ const CareBridgeInner = ({ userId, conversationId, messages, onStopVoice, onCont
     </>
   );
 
-  /* ---------------- Follow-up check-in ---------------- */
   if (dueFollowUp && !followUpAnswered) {
     return (
       <div className="space-y-3">
         {dialogs}
-        <div className="rounded-2xl border border-primary/30 bg-card/60 backdrop-blur p-4 space-y-2.5 animate-float-up">
+        <div className="rounded-2xl border border-primary/25 bg-card/85 backdrop-blur p-4 space-y-2.5 animate-float-up">
           <div className="flex items-start gap-3">
-            <div className="shrink-0 w-9 h-9 rounded-full bg-primary/20 flex items-center justify-center">
+            <div className="shrink-0 w-9 h-9 rounded-full bg-primary/15 flex items-center justify-center">
               <ShieldCheck className="w-4 h-4 text-primary" />
             </div>
             <div className="min-w-0">
@@ -233,7 +285,7 @@ const CareBridgeInner = ({ userId, conversationId, messages, onStopVoice, onCont
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" className="h-8 text-xs bg-gradient-to-r from-primary to-accent text-primary-foreground" onClick={() => answerFollowUp("better")}>{t.better}</Button>
+            <Button size="sm" className="h-8 text-xs bg-primary text-primary-foreground hover:bg-primary/90" onClick={() => answerFollowUp("better")}>{t.better}</Button>
             <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => answerFollowUp("same")}>{t.same}</Button>
             <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => answerFollowUp("worse")}>{t.worse}</Button>
             <Button size="sm" variant="outline" className="h-8 text-xs border-destructive/40 text-destructive hover:bg-destructive/10" onClick={() => answerFollowUp("human")}>{t.wantHuman}</Button>
@@ -253,9 +305,9 @@ const CareBridgeInner = ({ userId, conversationId, messages, onStopVoice, onCont
         <SupportPlanCard
           plan={buildSupportPlan(lastUserMsg?.emotion)}
           lang={lang}
-          onDismiss={() => { setDismissedKey(anchor); setShown(0); }}
+          onDismiss={() => dismissCard(true)}
           onSaveForLater={() => { setPlanOpen(true); }}
-          onContinueTalking={() => { setDismissedKey(anchor); setShown(0); onContinueTalking?.(); }}
+          onContinueTalking={() => { dismissCard(true); onContinueTalking?.(); }}
           onFeedback={(helped) => logCareEvent({
             userId, conversationId, event: "support_plan_offered",
             level: 1, riskBand: assessment.riskBand,
@@ -270,6 +322,7 @@ const CareBridgeInner = ({ userId, conversationId, messages, onStopVoice, onCont
         <SafetyCheckCard
           lang={lang}
           onAnswer={onSafetyAnswer}
+          onDismiss={() => dismissCard(true)}
           onOpenPlan={() => setPlanOpen(true)}
           onAddTrusted={() => setContactsOpen(true)}
           hasTrusted={contacts.length > 0}
@@ -292,7 +345,7 @@ const CareBridgeInner = ({ userId, conversationId, messages, onStopVoice, onCont
             level: 3, riskBand: assessment.riskBand, humanSupportRequested: true,
             dedupeKey: `${anchor}:trusted`,
           })}
-          onContinueTalking={() => { onContinueTalking?.(); }}
+          onContinueTalking={() => { dismissCard(true); onContinueTalking?.(); }}
         />
       )}
     </div>

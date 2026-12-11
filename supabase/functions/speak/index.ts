@@ -1,17 +1,47 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const VOICE_INSTRUCTIONS = [
-  "Voice: a real, warm young woman in her late twenties — a close friend who genuinely cares.",
-  "Affect: soothing, tender, emotionally present. Soft volume, relaxed jaw, gentle breathiness.",
-  "Delivery: conversational and human, never like reading a script. Let sentences fall naturally,",
-  "soften the ends of phrases, take small real breaths and micro-pauses at commas and full stops.",
-  "Add subtle natural warmth and slight smile in the voice when the words are kind or hopeful,",
-  "and slow down, lower the pitch a little, when the words are heavy or comforting.",
-  "Avoid any clinical, chirpy, announcer or customer-support tone. No exaggerated emotion.",
-].join(" ");
+type SpeechLang = "hindi-devanagari" | "hinglish" | "english";
 
-// Strip markdown, emoji and internal attachment tags before synthesis.
+const ALLOWED_VOICES = new Set(["shimmer", "nova", "ballad", "alloy", "sage"]);
+
+function detectSpeechLang(text: string, hint?: string): SpeechLang {
+  if (/[\u0900-\u097F]/.test(text)) return "hindi-devanagari";
+  if (hint === "hindi-devanagari" || hint === "hindi-roman" || hint === "hinglish") return "hinglish";
+  const romanHindi = /\b(hai|hain|nahi|nahin|kya|kyun|kyu|mujhe|mera|meri|aap|aapko|kaise|theek|thik|accha|achha|bahut|bohot|kaafi|thoda|yaar|hoon|haan|samajh|chahiye|baat|kuch|abhi|raha|rahi|rahe|dil|mann|dost)\b/i;
+  return romanHindi.test(text) ? "hinglish" : "english";
+}
+
+function buildVoiceInstructions(lang: SpeechLang, emotion?: string, slow?: boolean): string {
+  const base = [
+    "Speak like a warm, caring, emotionally present human friend having an intimate, real conversation — never robotic, never flat, never like reading from a script or GPS.",
+    "Use natural human pitch melody, soft conversational inflection, and gentle emphasis on meaningful words so every sentence feels alive and genuine.",
+    "Keep vocal tone smooth, warm, and clear (avoid robotic monotone, harsh staccato, or exaggerated theatrical drama).",
+  ];
+
+  if (lang === "hindi-devanagari") {
+    base.push("Language: natural conversational Hindi. Speak with authentic, warm Indian Hindi intonation, smooth vowel flow, and gentle everyday cadence.");
+  } else if (lang === "hinglish") {
+    base.push("Language: natural Indian Hinglish. Pronounce Hindi words smoothly in authentic everyday Indian Hindi phonetics blended seamlessly with warm Indian English.");
+  } else {
+    base.push("Language: warm conversational English. Use natural phrasing, soft rises on questions, and relaxed human rhythm.");
+  }
+
+  const emo = (emotion ?? "").toLowerCase();
+  if (slow || ["sadness", "loneliness", "fear", "grief"].includes(emo)) {
+    base.push("Mood: deeply tender, gentle, and reassuring — a quiet, comforting warmth that makes the listener feel safe.");
+  } else if (["anxiety", "stress"].includes(emo)) {
+    base.push("Mood: calm, grounding, and unhurried — soothing warmth that helps tension soften.");
+  } else if (emo === "anger") {
+    base.push("Mood: steady, respectful, and empathetically grounded — calm validation without sounding cold.");
+  } else if (emo === "joy") {
+    base.push("Mood: lightly smiling, warm, and genuinely encouraging without sounding overly perky.");
+  }
+
+  return base.join(" ");
+}
+
+// Strip markdown/emoji cleanly without creating punctuation collisions like "?," or ".,"
 const cleanForSpeech = (raw: string): string =>
   raw
     .replace(/\n*\[\[emosense-attachments:[\s\S]*?\]\]\s*$/g, "")
@@ -22,24 +52,36 @@ const cleanForSpeech = (raw: string): string =>
     .replace(/^\s*[-•]\s+/gm, "")
     .replace(/https?:\/\/\S+/g, "a link")
     .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{2B00}-\u{2BFF}]/gu, "")
+    .replace(/…+/g, ", ")
+    .replace(/\s*[—–]\s*/g, ", ")
+    .replace(/([.!?।,:;])\s*\n+/g, "$1 ")
+    .replace(/\n+/g, ". ")
     .replace(/[ \t]+/g, " ")
     .trim();
 
-// Keep each request comfortably under the model's input cap.
-const chunkText = (text: string, maxWords = 350): string[] => {
-  const wordCount = (s: string) => (s.match(/\S+/g) ?? []).length;
-  const sentences = text.match(/[^.!?]+[.!?]*\s*/g) ?? [text];
+const chunkText = (text: string, maxChars = 850): string[] => {
+  if (text.length <= maxChars) return [text];
+  const sentences = text.match(/[^.!?।\n]+[.!?।]*\s*/g) ?? [text];
   const chunks: string[] = [];
   let current = "";
   const flush = () => { if (current.trim()) chunks.push(current.trim()); current = ""; };
   for (const s of sentences) {
-    if (wordCount(s) > maxWords) {
+    if (s.length > maxChars) {
       flush();
       const words = s.match(/\S+/g) ?? [];
-      for (let i = 0; i < words.length; i += maxWords) chunks.push(words.slice(i, i + maxWords).join(" "));
+      let buf = "";
+      for (const w of words) {
+        if (buf && (buf.length + 1 + w.length) > maxChars) {
+          chunks.push(buf);
+          buf = w;
+        } else {
+          buf = buf ? `${buf} ${w}` : w;
+        }
+      }
+      if (buf) chunks.push(buf);
       continue;
     }
-    if (current && wordCount(current) + wordCount(s) > maxWords) flush();
+    if (current && (current.length + s.length) > maxChars) flush();
     current += s;
   }
   flush();
@@ -53,7 +95,6 @@ Deno.serve(async (req) => {
     new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   try {
-    // --- auth (verify_jwt is false by default, so validate in code) ---
     const authHeader = req.headers.get("Authorization") ?? "";
     if (!authHeader.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401);
     const supabase = createClient(
@@ -64,15 +105,20 @@ Deno.serve(async (req) => {
     const { data: userData, error: userErr } = await supabase.auth.getUser();
     if (userErr || !userData?.user) return json({ error: "Unauthorized" }, 401);
 
-    // --- input ---
-    let body: { text?: unknown; slow?: unknown };
+    let body: { text?: unknown; slow?: unknown; emotion?: unknown; language?: unknown; voice?: unknown };
     try { body = await req.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
     if (typeof body.text !== "string" || !body.text.trim()) {
       return json({ error: "text is required" }, 400);
     }
     const cleaned = cleanForSpeech(body.text.slice(0, 6000));
     if (!cleaned) return json({ error: "nothing to speak" }, 400);
+
     const slow = body.slow === true;
+    const emotion = typeof body.emotion === "string" ? body.emotion : undefined;
+    const langHint = typeof body.language === "string" ? body.language : undefined;
+    const requestedVoice = typeof body.voice === "string" && ALLOWED_VOICES.has(body.voice) ? body.voice : "shimmer";
+    const lang = detectSpeechLang(cleaned, langHint);
+    const instructions = buildVoiceInstructions(lang, emotion, slow);
 
     const apiKey = Deno.env.get("LOVABLE_API_KEY");
     if (!apiKey) return json({ error: "Voice is not configured" }, 500);
@@ -87,9 +133,9 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           model: "openai/gpt-4o-mini-tts",
           input: chunk,
-          voice: "coral",
-          instructions: VOICE_INSTRUCTIONS,
-          speed: slow ? 0.9 : 0.97,
+          voice: requestedVoice,
+          instructions,
+          speed: slow ? 0.95 : 1.0,
           response_format: "mp3",
         }),
       });
@@ -114,7 +160,6 @@ Deno.serve(async (req) => {
     const audio = new Uint8Array(total);
     let offset = 0;
     for (const b of buffers) { audio.set(b, offset); offset += b.byteLength; }
-    console.log(`TTS ok — ${chunks.length} chunk(s), ${total} bytes`);
 
     return new Response(audio, {
       headers: {

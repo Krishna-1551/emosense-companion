@@ -214,7 +214,19 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { message: rawMessage, history = [], conversation_id: incomingConvId, attachments = [], memory_enabled = false } = await req.json();
+    const {
+      message: rawMessage,
+      history = [],
+      conversation_id: incomingConvId,
+      attachments = [],
+      memory_enabled = true,
+      local_hour: rawLocalHour,
+      timezone: rawTimezone,
+    } = await req.json();
+    const clientLocalHour = typeof rawLocalHour === "number" && Number.isInteger(rawLocalHour) && rawLocalHour >= 0 && rawLocalHour <= 23
+      ? rawLocalHour
+      : null;
+    const clientTimezone = typeof rawTimezone === "string" ? rawTimezone.slice(0, 64) : null;
     type AttachmentPayload = {
       kind: "image" | "audio" | "document";
       filename?: string | null;
@@ -725,20 +737,50 @@ EVOLUTION GUIDANCE:
 - If preferred_tone=reflective-deep → mirror more details from their message, fewer questions.
 - Never announce that you've learned things ("I noticed a pattern in your data" is forbidden). Make it feel like natural memory of a caring friend.`;
 
-    // --- Time-Aware Conversation Context ---
-    // Derive gap category, time-of-day, new-day flag, last emotion + topic snippet
-    // from the user's most recent prior user message. Purely contextual — no new tables.
-    const { data: lastUserMsgRow } = await supabase
-      .from("messages")
-      .select("created_at, emotion, content")
-      .eq("user_id", user.id)
-      .eq("conversation_id", conversationId)
-      .eq("role", "user")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    // --- Time-Aware Conversation Context & Cross-Session Life Continuity ---
+    const [{ data: lastUserMsgRow }, { data: recentConvs }] = await Promise.all([
+      supabase
+        .from("messages")
+        .select("created_at, emotion, content")
+        .eq("user_id", user.id)
+        .eq("conversation_id", conversationId)
+        .eq("role", "user")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("conversations")
+        .select("id, title, updated_at")
+        .eq("user_id", user.id)
+        .neq("id", conversationId)
+        .order("updated_at", { ascending: false })
+        .limit(4),
+    ]);
 
-    let timeAwareBlock = "TIME CONTEXT: This appears to be the user's first message — greet warmly and openly, no reconnection phrasing.";
+    const priorLifeSignals = ((priorRows || []) as any[])
+      .map((r) => r?.signal_state)
+      .filter(Boolean);
+    const knownStressors = Array.from(new Set(priorLifeSignals.flatMap((s: any) => s.stressors || []))).slice(0, 5);
+    const knownProtective = Array.from(new Set(priorLifeSignals.flatMap((s: any) => s.protective_factors || []))).slice(0, 4);
+    const recentThreadTitles = (recentConvs || [])
+      .map((c: any) => c.title)
+      .filter((t: string | null) => t && t !== "New chat")
+      .slice(0, 3);
+
+    const crossSessionNote = (!lastUserMsgRow && (recentThreadTitles.length || knownStressors.length))
+      ? `\nCROSS-SESSION CONTINUITY (only for a fresh chat — reference naturally if relevant, never intrusively):
+- recent_past_topics=${recentThreadTitles.join(" | ") || "none"}
+- ongoing_stressors=${knownStressors.join(", ") || "none"}
+- known_support_anchors=${knownProtective.join(", ") || "none"}`
+      : "";
+
+    const effectiveHour = clientLocalHour ?? new Date().getHours();
+    const effectiveTod = effectiveHour >= 5 && effectiveHour < 12 ? "morning"
+      : effectiveHour >= 12 && effectiveHour < 17 ? "afternoon"
+      : effectiveHour >= 17 && effectiveHour < 22 ? "evening"
+      : "late_night";
+
+    let timeAwareBlock = `TIME CONTEXT: First message in this conversation. User's current time_of_day=${effectiveTod}${clientTimezone ? ` (${clientTimezone})` : ""}. Greet warmly and openly without reconnection phrasing.${crossSessionNote}`;
     if (lastUserMsgRow?.created_at) {
       const lastTs = new Date(lastUserMsgRow.created_at);
       const now = new Date();
@@ -753,12 +795,8 @@ EVOLUTION GUIDANCE:
       else if (gapDays < 7) gapCategory = "multi_day";
       else gapCategory = "long_absence";
 
-      const hour = now.getHours();
-      let timeOfDay: string;
-      if (hour >= 5 && hour < 12) timeOfDay = "morning";
-      else if (hour >= 12 && hour < 17) timeOfDay = "afternoon";
-      else if (hour >= 17 && hour < 22) timeOfDay = "evening";
-      else timeOfDay = "late_night";
+      const hour = effectiveHour;
+      const timeOfDay = effectiveTod;
 
       const isNewDay = lastTs.toDateString() !== now.toDateString();
       const lastEmotion = (lastUserMsgRow.emotion ?? "unknown") as string;
@@ -781,7 +819,7 @@ EVOLUTION GUIDANCE:
 
       timeAwareBlock = `TIME-AWARE CONTEXT (use to make reconnection feel human — never state numbers like "you were inactive for X hours"):
 - gap_category=${gapCategory} (last user msg ~${gapMin < 60 ? Math.round(gapMin) + " min" : gapHr < 24 ? gapHr.toFixed(1) + " hr" : gapDays.toFixed(1) + " days"} ago)
-- time_of_day=${timeOfDay} (local server time)
+- time_of_day=${timeOfDay} (user's local time${clientTimezone ? ` · ${clientTimezone}` : ""})
 - new_day=${isNewDay ? "yes" : "no"}
 - last_emotion=${lastEmotion}
 - last_topic_snippet="${lastTopic}"
@@ -789,7 +827,7 @@ EVOLUTION GUIDANCE:
 GUIDANCE: ${guidanceByGap[gapCategory]}
 ${todToneHint[timeOfDay]}
 
-EMOTIONAL CONTINUITY: If gap is overnight or longer AND last_emotion was negative (stress/anxiety/sadness/anger/fear/loneliness), gently reference it ONCE with care — e.g. "Last time aap ${lastEmotion} feel kar rahe the…" — then ask how they feel now. If last_emotion was joy/neutral, do NOT bring up the past — just reconnect freshly. NEVER repeat the same greeting style as your most recent reply. Keep reconnection to ONE short line, then flow into normal supportive response.`;
+EMOTIONAL CONTINUITY: If gap is overnight or longer AND last_emotion was negative (stress/anxiety/sadness/anger/fear/loneliness), gently reference it ONCE with care — e.g. "Last time aap ${lastEmotion} feel kar rahe the…" — then ask how they feel now. If last_emotion was joy/neutral, do NOT bring up the past — just reconnect freshly. NEVER repeat the same greeting style as your most recent reply. Keep reconnection to ONE short line, then flow into normal supportive response.${crossSessionNote}`;
     }
     const langInstruction: Record<string, string> = {
       "english": "USER WROTE IN ENGLISH → Reply in natural, warm English ONLY. Do NOT insert Hindi/Hinglish words like 'yaar', 'thoda', 'samajh sakta hoon', 'aap', etc.",
@@ -1035,8 +1073,8 @@ ${psychBlock}`;
       risk_level: args.risk_level,
     });
 
-    // --- Reply analytics: log emotion, solution mode, question count, repetition score ---
-    if (memory_enabled) try {
+    // --- Reply analytics: always log anonymized quality/engagement telemetry ---
+    try {
       const replyText = String(args.reply || "");
       const questionCount = (replyText.match(/\?/g) || []).length;
       const tokenize = (s: string) =>
@@ -1146,6 +1184,7 @@ ${psychBlock}`;
       conversation_id: conversationId,
       assistant_message_id: assistantMsgId,
       memory_id: memoryId,
+      detected_language: userLang,
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

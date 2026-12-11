@@ -40,8 +40,8 @@ export const ResponseFeedback = ({ memoryId, initial = null }: Props) => {
   };
 
   return (
-    <div className="mt-1.5">
-      <div className="flex items-center gap-1">
+    <div className="mt-3">
+      <div className="flex items-center gap-1.5">
         <button
           type="button"
           disabled={busy}

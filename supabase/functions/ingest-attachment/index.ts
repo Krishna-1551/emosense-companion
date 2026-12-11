@@ -126,11 +126,13 @@ Deno.serve(async (req) => {
         { type: "image_url", image_url: { url: dataUrl(mime, base64) } },
       ];
     } else if (kind === "audio") {
-      extraSystem = `MODE: AUDIO. Transcribe the speech (Hindi, Hinglish, or English) verbatim into extractedText. Detect speaking patterns — hesitation, urgency, emotional intensity, pace — and fill speakingPatterns. Base emotional analysis on the transcript + delivery.`;
-      // Gemini supports inline audio via input_audio
+      extraSystem = `MODE: AUDIO. Transcribe the speech accurately in its original language (Hindi Devanagari, romanized Hindi/Hinglish, or English) verbatim into extractedText. Detect vocal speaking patterns — hesitation, pauses, sighing, trembling, urgency, pace, or calm — and fill speakingPatterns. Base emotional analysis and language detection on both the transcript and vocal delivery.`;
+      const baseSubtype = (mime.split(";")[0]?.split("/")[1] || "webm").toLowerCase().replace(/^x-/, "");
+      const formatMap: Record<string, string> = { mpeg: "mp3", mpga: "mp3", "x-m4a": "m4a", quicktime: "mp4" };
+      const audioFormat = formatMap[baseSubtype] || baseSubtype;
       parts = [
-        { type: "text", text: `Transcribe and analyze this voice message (${filename || "voice"}).` },
-        { type: "input_audio", input_audio: { data: base64, format: (mime.split("/")[1] || "webm").replace("x-", "") } },
+        { type: "text", text: `Transcribe (Hindi, Hinglish, or English) and analyze emotional cues in this voice message (${filename || "voice"}).` },
+        { type: "input_audio", input_audio: { data: base64, format: audioFormat } },
       ];
     } else if (kind === "document") {
       // PDFs handled by Gemini directly (file_data). TXT decoded inline. DOCX gets best-effort text strip.

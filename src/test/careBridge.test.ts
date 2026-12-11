@@ -46,4 +46,18 @@ describe("Care Bridge level detection", () => {
     expect(detectCareLang([u("mujhe bahut tension hai yaar")])).toBe("hi");
     expect(detectCareLang([u("I am fine")])).toBe("en");
   });
+
+  it("does not falsely escalate negated statements to Level 3", () => {
+    const a = assessSupportLevel([u("I am stressed, though I don't want to kill myself", "stress", "moderate")]);
+    expect(a.level).toBeLessThan(3);
+  });
+
+  it("keeps ordinary multi-turn work/exam venting at Level 1 without safety caution", () => {
+    const a = assessSupportLevel([
+      u("Work deadline is stressing me out", "stress", "low"),
+      u("My boss keeps adding more tasks", "anger", "moderate"),
+      u("I am just so tired of this office workload", "stress", "moderate"),
+    ]);
+    expect(a.level).toBe(1);
+  });
 });
